@@ -1,0 +1,169 @@
+{
+  "name": "Freelance Job Hunter Pro",
+  "nodes": [
+    {
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "minutes",
+              "minutesInterval": 30
+            }
+          ]
+        }
+      },
+      "id": "a1b2c3d4-0001",
+      "name": "Every 30 Minutes",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "position": [180, 340]
+    },
+    {
+      "parameters": {
+        "method": "GET",
+        "url": "https://remoteok.com/api",
+        "options": { "timeout": 10000 }
+      },
+      "id": "a1b2c3d4-0002",
+      "name": "RemoteOK",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [420, 100],
+      "continueOnFail": true
+    },
+    {
+      "parameters": {
+        "method": "GET",
+        "url": "https://remotive.com/api/remote-jobs?limit=10",
+        "options": { "timeout": 10000 }
+      },
+      "id": "a1b2c3d4-0003",
+      "name": "Remotive",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [420, 340],
+      "continueOnFail": true
+    },
+    {
+      "parameters": {
+        "method": "GET",
+        "url": "https://findwork.dev/api/jobs/?order_by=recent",
+        "options": { "timeout": 10000 }
+      },
+      "id": "a1b2c3d4-0004",
+      "name": "FindWork",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [420, 580],
+      "continueOnFail": true
+    },
+    {
+      "parameters": {
+        "jsCode": "const items = $input.all();\nconst jobs = [];\nfor (const item of items) {\n  const data = item.json;\n  if (!data) continue;\n  if (Array.isArray(data)) {\n    for (const p of data) {\n      if (!p) continue;\n      jobs.push({ json: { platform: p.source || 'RemoteOK', title: p.position || p.title || 'No Title', description: (p.description || '').substring(0, 500), salary: p.salary || 'Negotiable', tags: p.tags || [], url: p.url || '', date: p.date || '' } });\n    }\n  } else if (data.jobs) {\n    for (const p of data.jobs) {\n      if (!p) continue;\n      jobs.push({ json: { platform: 'Remotive', title: p.title || 'No Title', description: (p.description || '').substring(0, 500), salary: p.salary || 'Negotiable', tags: p.tags || [], url: p.url || '', date: p.publication_date || '' } });\n    }\n  } else if (data.results) {\n    for (const p of data.results) {\n      if (!p) continue;\n      jobs.push({ json: { platform: 'FindWork', title: p.role || 'No Title', description: (p.text || '').substring(0, 500), salary: p.salary || 'Negotiable', tags: p.keywords || [], url: p.url || '', date: p.date_posted || '' } });\n    }\n  }\n}\nreturn jobs.length > 0 ? jobs : [{ json: { info: 'No jobs found' } }];"
+      },
+      "id": "a1b2c3d4-0005",
+      "name": "Merge All Jobs",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [700, 340]
+    },
+    {
+      "parameters": {
+        "jsCode": "const job = $input.first().json;\nif (!job || !job.title) return [];\nconst keywords = ['react','node','python','javascript','php','laravel','angular','vue','next','nuxt','flutter','android','ios','typescript','mysql','mongodb','api','backend','frontend','fullstack','full stack','web','mobile','wordpress','html','css','docker','aws','firebase','developer','programmer','software','engineer'];\nconst text = ((job.title || '') + ' ' + (job.description || '') + ' ' + (job.tags || []).join(' ')).toLowerCase();\nconst isProgramming = keywords.some(k => text.includes(k));\nif (isProgramming) { return [{ json: job }]; }\nreturn [];"
+      },
+      "id": "a1b2c3d4-0006",
+      "name": "Filter Programming Jobs",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [940, 340]
+    },
+    {
+      "parameters": {
+        "jsCode": "const job = $input.first().json;\nconst skills = Array.isArray(job.tags) ? job.tags.join(', ') : 'programming';\n\nconst proposalEN = 'Hello,\\n\\nI am a Full-Stack developer specialized in ' + skills + '.\\nI have 5+ years of experience building web and mobile apps.\\nI can deliver your project with the best quality and within the deadline.\\n\\nLet me know if you need more details or a portfolio.\\n\\nBest regards';\n\nconst proposalAR = 'مرحبا،\\n\\nأنا مطور Full-Stack متخصص في ' + skills + '.\\nلدي خبرة +5 سنوات في تطوير التطبيقات والمواقع.\\nجاهز لتنفيذ مشروعك بأفضل جودة وضمن الموعد.\\n\\nأخبرني إذا كنت بحاجة لمزيد من التفاصيل.\\n\\nمع أطيب التحيات';\n\nreturn [{ json: { ...job, proposalEN: proposalEN, proposalAR: proposalAR } }];"
+      },
+      "id": "a1b2c3d4-0007",
+      "name": "Generate Proposal",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [1180, 340]
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            { "id": "f1", "name": "subject", "value": "=New Job: {{ $json.title }}", "type": "string" },
+            { "id": "f2", "name": "body", "value": "=Platform: {{ $json.platform }}\\nTitle: {{ $json.title }}\\nSalary: {{ $json.salary }}\\nTags: {{ $json.tags.join(', ') }}\\nURL: {{ $json.url }}", "type": "string" },
+            { "id": "f3", "name": "proposal", "value": "={{ $json.proposalEN }}", "type": "string" }
+          ]
+        }
+      },
+      "id": "a1b2c3d4-0008",
+      "name": "Format Output",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [1420, 200]
+    },
+    {
+      "parameters": {
+        "chatId": "YOUR_CHAT_ID",
+        "text": "=💼 *New Job Found!*\\n\\n📋 Platform: {{ $json.platform }}\\n💼 Title: {{ $json.title }}\\n💰 Salary: {{ $json.salary }}\\n🛠 Tags: {{ $json.tags.join(', ') }}\\n\\n🔗 {{ $json.url }}\\n\\n📝 *Proposal:*\\n{{ $json.proposal }}",
+        "additionalFields": {
+          "parse_mode": "Markdown"
+        }
+      },
+      "id": "a1b2c3d4-0009",
+      "name": "Telegram Alert",
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [1660, 100],
+      "continueOnFail": true,
+      "credentials": {
+        "telegramApi": {
+          "id": "YOUR_CREDENTIAL_ID",
+          "name": "Telegram Bot"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            { "id": "f1", "name": "status", "value": "processed", "type": "string" },
+            { "id": "f2", "name": "timestamp", "value": "={{ $now.toISO() }}", "type": "string" }
+          ]
+        }
+      },
+      "id": "a1b2c3d4-0010",
+      "name": "Log Success",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [1660, 400]
+    }
+  ],
+  "connections": {
+    "Every 30 Minutes": {
+      "main": [
+        [
+          { "node": "RemoteOK", "type": "main", "index": 0 },
+          { "node": "Remotive", "type": "main", "index": 0 },
+          { "node": "FindWork", "type": "main", "index": 0 }
+        ]
+      ]
+    },
+    "RemoteOK": { "main": [[{ "node": "Merge All Jobs", "type": "main", "index": 0 }]] },
+    "Remotive": { "main": [[{ "node": "Merge All Jobs", "type": "main", "index": 0 }]] },
+    "FindWork": { "main": [[{ "node": "Merge All Jobs", "type": "main", "index": 0 }]] },
+    "Merge All Jobs": { "main": [[{ "node": "Filter Programming Jobs", "type": "main", "index": 0 }]] },
+    "Filter Programming Jobs": { "main": [[{ "node": "Generate Proposal", "type": "main", "index": 0 }]] },
+    "Generate Proposal": { "main": [[{ "node": "Format Output", "type": "main", "index": 0 }]] },
+    "Format Output": {
+      "main": [
+        [
+          { "node": "Telegram Alert", "type": "main", "index": 0 },
+          { "node": "Log Success", "type": "main", "index": 0 }
+        ]
+      ]
+    }
+  },
+  "settings": { "executionOrder": "v1" }
+}
